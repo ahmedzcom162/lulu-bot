@@ -1,4 +1,4 @@
-import os, requests, datetime
+import os, requests, datetime, time
 from PIL import Image, ImageDraw, ImageFont
 from gtts import gTTS
 from moviepy.editor import *
@@ -20,15 +20,46 @@ VIDEOS = [
     ("و", "وردة", "ي", "يد"),
 ]
 
+# فيديو واحد بس كل يوم حسب التاريخ
+idx = datetime.date.today().toordinal() % len(VIDEOS)
+harf1, hayawan1, harf2, hayawan2 = VIDEOS[idx]
+print(f"بعمل فيديو {idx+1} / {len(VIDEOS)} : {harf1} و {harf2}")
+
 if not os.path.exists("Cairo-Bold.ttf"):
-    url = "https://github.com/google/fonts/raw/main/ofl/cairo/Cairo%5Bsln%2Cwght%5D.ttf"
-    r = requests.get(url)
-    open("Cairo-Bold.ttf", "wb").write(r.content)
+    try:
+        url = "https://github.com/google/fonts/raw/main/ofl/cairo/Cairo%5Bsln%2Cwght%5D.ttf"
+        r = requests.get(url, timeout=30)
+        open("Cairo-Bold.ttf", "wb").write(r.content)
+    except Exception as e:
+        print(f"Font failed: {e}")
+
+def make_fallback(name):
+    img = Image.new("RGB", (1280, 720), (34, 139, 34))
+    draw = ImageDraw.Draw(img)
+    draw.ellipse([400, 200, 880, 600], fill=(255, 220, 100))
+    img.save(name)
+    print(f"عملت خلفية بديلة لـ {name}")
 
 def get_image(name, prompt):
-    url = f"https://image.pollinations.ai/prompt/{prompt}%20cute%20cartoon%20girl%20in%20green%20forest%20happy%20kids%20pixar%20style"
-    data = requests.get(url, timeout=60).content
-    open(name, "wb").write(data)
+    animal = prompt.split("finding")[-1].strip()
+    for attempt in range(3):
+        try:
+            seed = int(time.time()) + attempt * 100
+            url = f"https://image.pollinations.ai/prompt/cute%20cartoon%20{animal}%20happy%20kids%20pixar%20style%20bright%20colors?width=1280&height=720&seed={seed}&model=flux&nologo=true"
+            print(f"بنزل {name} - كرتون - محاولة {attempt+1}")
+            r = requests.get(url, timeout=90, headers={"User-Agent": "Mozilla/5.0"})
+            if "image" not in r.headers.get("Content-Type", ""):
+                print("رجع مش صورة، هنجرب تاني")
+                continue
+            open(name, "wb").write(r.content)
+            test = Image.open(name)
+            test.verify()
+            print(f"تمام {name} كرتون")
+            return
+        except Exception as e:
+            print(f"فشلت محاولة {name}: {e}")
+            time.sleep(3)
+    make_fallback(name)
 
 def add_harf(image_path, harf, out_path):
     img = Image.open(image_path).convert("RGB")
@@ -43,21 +74,17 @@ def add_harf(image_path, harf, out_path):
 
 os.makedirs("output", exist_ok=True)
 
-for i, (harf1, hayawan1, harf2, hayawan2) in enumerate(VIDEOS):
-    print(f"بعمل فيديو {i+1} / {len(VIDEOS)} : {harf1} و {harf2}")
-    script = f"أهلا يا أصحابي الحلوين! أنا لولو! يلا نلعب في الغابة! بصوا بصوا! لقيت ايه؟ حرف {harf1}! {harf1} {hayawan1}! يلا نقول مع بعض .. {harf1} {hayawan1}! باي باي يا {harf1}! يلا نكمل .. بصوا! لقيت حرف {harf2}! {harf2} {hayawan2}! يلا نقول مع بعض .. {harf2} {hayawan2}! باي باي يا {harf2}! باي باي يا أصحابي الحلوين!"
-    tts = gTTS(text=script, lang='ar', slow=False)
-    tts.save("voice.mp3")
-    get_image("scene1.jpg", f"cute girl finding {hayawan1}")
-    get_image("scene2.jpg", f"cute girl finding {hayawan2}")
-    add_harf("scene1.jpg", harf1, "final1.jpg")
-    add_harf("scene2.jpg", harf2, "final2.jpg")
-    audio = AudioFileClip("voice.mp3")
-    clip1 = ImageClip("final1.jpg").set_duration(audio.duration/2)
-    clip2 = ImageClip("final2.jpg").set_duration(audio.duration/2)
-    video = concatenate_videoclips([clip1, clip2])
-    final = video.set_audio(audio)
-    final.write_videofile(f"output/video_{i+1}_{harf1}_{harf2}.mp4", fps=24)
-    print("خلص!")
-
-print("تم كل الفيديوهات!")
+script = f"أهلا يا أصحابي الحلوين! أنا لولو! يلا نلعب في الغابة! بصوا بصوا! لقيت ايه؟ حرف {harf1}! {harf1} {hayawan1}! يلا نقول مع بعض .. {harf1} {hayawan1}! باي باي يا {harf1}! يلا نكمل .. بصوا! لقيت حرف {harf2}! {harf2} {hayawan2}! يلا نقول مع بعض .. {harf2} {hayawan2}! باي باي يا {harf2}! باي باي يا أصحابي الحلوين!"
+tts = gTTS(text=script, lang='ar', slow=False)
+tts.save("voice.mp3")
+get_image("scene1.jpg", f"cute girl finding {hayawan1}")
+get_image("scene2.jpg", f"cute girl finding {hayawan2}")
+add_harf("scene1.jpg", harf1, "final1.jpg")
+add_harf("scene2.jpg", harf2, "final2.jpg")
+audio = AudioFileClip("voice.mp3")
+clip1 = ImageClip("final1.jpg").set_duration(audio.duration/2)
+clip2 = ImageClip("final2.jpg").set_duration(audio.duration/2)
+video = concatenate_videoclips([clip1, clip2])
+final = video.set_audio(audio)
+final.write_videofile(f"output/video_{idx+1}_{harf1}_{harf2}.mp4", fps=24)
+print("خلص!")
